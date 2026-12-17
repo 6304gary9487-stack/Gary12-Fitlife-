@@ -111,6 +111,19 @@
             </div>
         </div>
     </header>
+<section id="member-panel" class="max-w-7xl w-full mx-auto px-4 pt-5">
+<div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+<div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-display font-bold text-sdg3-dark">FitLife Membership</h2><span id="member-status" role="status" class="text-sm text-slate-600">Connecting to Firebase…</span></div>
+<form id="member-form" class="flex flex-wrap items-end gap-2">
+<label class="text-xs font-semibold flex-1 min-w-[160px]">Email<input id="member-email" type="email" autocomplete="email" required class="block w-full rounded-xl border p-2 text-sm mt-1"></label>
+<label class="text-xs font-semibold flex-1 min-w-[140px]">Password<input id="member-password" type="password" autocomplete="current-password" minlength="6" required class="block w-full rounded-xl border p-2 text-sm mt-1"></label>
+<button type="submit" id="member-login" class="bg-sdg3 text-white rounded-xl px-4 py-2 text-sm" disabled>Login</button>
+<button type="button" id="member-register" class="border border-sdg3 text-sdg3-dark rounded-xl px-4 py-2 text-sm" disabled>Register</button>
+<button type="button" id="member-reset" class="text-sm underline" disabled>Forgot password?</button>
+</form>
+<div id="member-tools" hidden class="flex flex-wrap items-center gap-3"><span id="member-account" class="text-sm break-all"></span><button id="member-refresh" class="border rounded-xl px-4 py-2 text-sm">Refresh cloud data</button><button id="member-retry" hidden class="border rounded-xl px-4 py-2 text-sm">Retry save</button><button id="member-logout" class="bg-sdg3 text-white rounded-xl px-4 py-2 text-sm">Logout</button></div>
+<p class="text-xs text-slate-500">Guest records stay in this browser. Member records are private to your account. New accounts start with no workouts. Refresh cloud data to load changes from another device.</p>
+</div></section>
 
     <!-- Toast Notification Container -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
@@ -930,13 +943,14 @@
         }
 
         function saveWorkouts() {
-            localStorage.setItem(STORAGE_KEYS.WORKOUTS, JSON.stringify(workouts));
+            if (window.fitlifeCloud?.active) window.fitlifeCloud.save('workouts', workouts); else localStorage.setItem(STORAGE_KEYS.WORKOUTS, JSON.stringify(workouts));
         }
 
         function savePlan() {
-            localStorage.setItem(STORAGE_KEYS.PLAN, JSON.stringify(weeklyPlan));
+            if (window.fitlifeCloud?.active) window.fitlifeCloud.save('weeklyPlan', weeklyPlan); else localStorage.setItem(STORAGE_KEYS.PLAN, JSON.stringify(weeklyPlan));
         }
 
+        function escapeHTML(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
         function calculateCalories(type, durationMin, weightKg) {
             const met = ACTIVITY_METS[type] || 5.0;
             return Math.round(met * Number(weightKg) * (Number(durationMin) / 60));
@@ -1057,7 +1071,7 @@
                         <div class="flex items-center gap-3 min-w-0">
                             <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${color};"></span>
                             <div class="truncate">
-                                <p class="text-sm font-bold text-slate-900 truncate">${w.type} <span class="font-normal text-slate-500">· ${w.notes || 'Active session'}</span></p>
+                                <p class="text-sm font-bold text-slate-900 truncate">${w.type} <span class="font-normal text-slate-500">· ${escapeHTML(w.notes || 'Active session')}</span></p>
                                 <p class="text-xs text-slate-400">${w.date}</p>
                             </div>
                         </div>
@@ -1074,7 +1088,7 @@
             const parsed = parseInt(newVal, 10);
             if (!isNaN(parsed) && parsed >= 10) {
                 weeklyGoal = parsed;
-                localStorage.setItem(STORAGE_KEYS.GOAL, String(weeklyGoal));
+                if (window.fitlifeCloud?.active) window.fitlifeCloud.save('weeklyGoal', weeklyGoal); else localStorage.setItem(STORAGE_KEYS.GOAL, String(weeklyGoal));
                 renderHome();
                 showToast(`Weekly goal updated to ${weeklyGoal} min`);
             }
@@ -1211,12 +1225,12 @@
                 const index = workouts.findIndex(w => w.id === id);
                 if (index !== -1) {
                     workouts[index] = { id, type, date, duration, weight, notes };
-                    showToast('Workout record updated!');
+                    showToast(window.fitlifeCloud?.active ? 'Workout updated locally; check cloud status.' : 'Workout record updated!');
                 }
             } else {
                 // Create new
                 const newRecord = {
-                    id: 'w-' + Date.now(),
+                    id: 'w-' + crypto.randomUUID(),
                     type,
                     date,
                     duration,
@@ -1224,7 +1238,7 @@
                     notes
                 };
                 workouts.unshift(newRecord);
-                showToast('New workout saved!');
+                showToast(window.fitlifeCloud?.active ? 'Workout added locally; check cloud status.' : 'New workout saved!');
             }
 
             saveWorkouts();
@@ -1325,7 +1339,7 @@
                         <td class="py-3.5 px-3 font-semibold text-slate-800 whitespace-nowrap">${w.duration} min</td>
                         <td class="py-3.5 px-3 text-slate-600 whitespace-nowrap">${w.weight} kg</td>
                         <td class="py-3.5 px-3 font-semibold text-amber-600 whitespace-nowrap">~${kcal} kcal</td>
-                        <td class="py-3.5 px-3 text-slate-600 max-w-xs truncate">${w.notes || '—'}</td>
+                        <td class="py-3.5 px-3 text-slate-600 max-w-xs truncate">${escapeHTML(w.notes || '—')}</td>
                         <td class="py-3.5 px-3 text-right whitespace-nowrap space-x-1.5">
                             <button onclick="editWorkout('${w.id}')" class="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
                                 Edit
@@ -1368,7 +1382,7 @@
                                 </button>
                             </div>
                             <h3 class="font-display text-lg font-bold text-slate-900">
-                                ${item.activity} ${item.duration > 0 ? `<span class="text-sm font-semibold text-slate-500">· ${item.duration} min</span>` : ''}
+                                ${escapeHTML(item.activity)} ${item.duration > 0 ? `<span class="text-sm font-semibold text-slate-500">· ${item.duration} min</span>` : ''}
                             </h3>
                         </div>
 
@@ -1393,13 +1407,13 @@
             }
             savePlan();
             renderWeeklyPlan();
-            showToast(`${item.fullDay} updated to ${item.status}`);
+            showToast(`${escapeHTML(item.fullDay)} updated to ${item.status}`);
         }
 
         function openPlanEditor(idx) {
             const item = weeklyPlan[idx];
             document.getElementById('edit-plan-index').value = idx;
-            document.getElementById('plan-editor-title').textContent = `Edit ${item.fullDay} Plan`;
+            document.getElementById('plan-editor-title').textContent = `Edit ${escapeHTML(item.fullDay)} Plan`;
             document.getElementById('edit-plan-activity').value = item.activity;
             document.getElementById('edit-plan-duration').value = item.duration;
             document.getElementById('edit-plan-status').value = item.status;
@@ -1544,7 +1558,7 @@
                     <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl">
                         <div class="flex items-center gap-2 truncate">
                             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${colors[i]};"></span>
-                            <span class="font-semibold text-slate-700 truncate">${label}</span>
+                            <span class="font-semibold text-slate-700 truncate">${escapeHTML(label)}</span>
                         </div>
                         <span class="font-bold text-slate-900 ml-2">${dataValues[i]}m</span>
                     </div>
@@ -1572,5 +1586,55 @@
             navigateTo('home');
         });
     </script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, doc, getDocFromServer, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+const app = initializeApp({apiKey:"AIzaSyBkWnCKOn9vwByD9Vy4r0aRjwjghL2sqmk",authDomain:"fielife-1143514.firebaseapp.com",projectId:"fielife-1143514",storageBucket:"fielife-1143514.firebasestorage.app",messagingSenderId:"934558226549",appId:"1:934558226549:web:63649f36bf21673930803c"});
+const auth=getAuth(app), db=getFirestore(app);
+const el=id=>document.getElementById(id);
+const main=document.querySelector('main'), header=document.querySelector('header');
+const status=t=>el('member-status').textContent=t;
+let current=null, ready=false, generation=0, pending={}, saving=false;
+const setLocked=v=>{main.inert=v;header.inert=v;};
+const refresh=()=>{resetWorkoutForm();closePlanEditor();navigateTo(document.querySelector('.nav-pill-active')?.dataset.nav || 'home');};
+function validWorkouts(a){return Array.isArray(a)?a.filter(w=>w&&typeof w.id==='string'&&/^[a-zA-Z0-9-]+$/.test(w.id)&&Object.hasOwn(ACTIVITY_METS,w.type)&&typeof w.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(w.date)&&Number.isFinite(w.duration)&&w.duration>0&&Number.isFinite(w.weight)&&w.weight>0).map(w=>({id:w.id,type:w.type,date:w.date,duration:w.duration,weight:w.weight,notes:typeof w.notes==='string'?w.notes:''})):[];}
+function validPlan(a){return getDefaultWeeklyPlan().map((d,i)=>{const p=Array.isArray(a)?a[i]:null;return p&&typeof p.activity==='string'&&Number.isFinite(p.duration)&&['PLANNED','COMPLETED','RECOVERY'].includes(p.status)?{...d,activity:p.activity,duration:p.duration,status:p.status}:d;});}
+function controls(){el('member-refresh').disabled=!current||saving||Object.keys(pending).length>0;el('member-logout').disabled=saving;el('member-retry').hidden=!current||!ready||saving||!Object.keys(pending).length;}
+async function flush(){
+ if(saving||!ready||!current||!Object.keys(pending).length)return;
+ const uid=current.uid, gen=generation, batch=pending;pending={};saving=true;controls();status('Saving to cloud…');
+ try{await setDoc(doc(db,'users',uid),batch,{merge:true});if(gen===generation)status('Saved to cloud');}
+ catch(e){if(gen===generation){pending={...batch,...pending};status('Cloud save failed ('+e.code+'). Retry before leaving.');}return;}
+ finally{if(gen===generation){saving=false;controls();}}
+ if(gen===generation&&Object.keys(pending).length)void flush();
+}
+window.fitlifeCloud={get active(){return !!current;},save(key,value){if(!ready||!current)return;pending[key]=JSON.parse(JSON.stringify(value));void flush();}};
+async function loadMember(){
+ const gen=++generation, uid=current.uid;ready=false;setLocked(true);status('Loading private cloud data…');el('member-refresh').disabled=true;
+ try{const snap=await getDocFromServer(doc(db,'users',uid));if(gen!==generation)return;
+ const d=snap.exists()?snap.data():{};workouts=validWorkouts(d.workouts);weeklyPlan=validPlan(d.weeklyPlan);weeklyGoal=Number.isFinite(d.weeklyGoal)&&d.weeklyGoal>=10&&d.weeklyGoal<=2000?d.weeklyGoal:150;
+ ready=true;refresh();setLocked(false);status('Cloud connected');}
+ catch(e){if(gen===generation)status('Cloud unavailable ('+e.code+'). Check Firebase setup, then refresh or logout.');}
+ finally{if(gen===generation)controls();}
+}
+setLocked(true);
+onAuthStateChanged(auth,user=>{
+ generation++;current=user;ready=false;pending={};saving=false;
+ el('member-form').hidden=!!user;el('member-form').style.display=user?'none':'';el('member-tools').hidden=!user;el('member-tools').style.display=user?'flex':'none';el('member-account').textContent=user?.email||'';el('member-password').value='';
+ for(const id of ['member-login','member-register','member-reset'])el(id).disabled=false;
+ if(user){workouts=[];weeklyPlan=getDefaultWeeklyPlan();weeklyGoal=150;void loadMember();}
+ else{loadState();refresh();setLocked(false);status('Guest mode · local storage only');controls();}
+},e=>{status('Authentication unavailable: '+e.code);setLocked(false);});
+async function action(fn){for(const id of ['member-login','member-register','member-reset'])el(id).disabled=true;try{await fn();}catch(e){status('Account action failed: '+(e.code||'unknown error'));}finally{for(const id of ['member-login','member-register','member-reset'])el(id).disabled=false;}}
+el('member-form').addEventListener('submit',e=>{e.preventDefault();void action(()=>signInWithEmailAndPassword(auth,el('member-email').value.trim(),el('member-password').value));});
+el('member-register').onclick=()=>{if(el('member-form').reportValidity())void action(()=>createUserWithEmailAndPassword(auth,el('member-email').value.trim(),el('member-password').value));};
+el('member-reset').onclick=()=>{if(el('member-email').reportValidity())void action(async()=>{await sendPasswordResetEmail(auth,el('member-email').value.trim());status('If the account exists, check your email for reset instructions.');});};
+el('member-refresh').onclick=()=>{if(current&&!saving&&!Object.keys(pending).length)void loadMember();};
+el('member-retry').onclick=()=>void flush();
+el('member-logout').onclick=()=>{if(saving)return;if(Object.keys(pending).length&&!confirm('Unsaved cloud changes will be lost. Logout anyway?'))return;void action(()=>signOut(auth));};
+window.addEventListener('beforeunload',e=>{if(saving||Object.keys(pending).length){e.preventDefault();e.returnValue='';}});
+</script>
 </body>
 </html>
